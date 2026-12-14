@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
 <title>Pokémon Arena — 3D Battle Simulator</title>
 <style>
 :root{--bg:#070b1a;--panel:#101a36;--line:#26365f;--amber:#ffb629;--cyan:#4fd8ff;--tx:#eaf0ff;--mut:#8fa0c8}
@@ -64,9 +65,12 @@ button{font:inherit;color:inherit;cursor:pointer}
 <div id="end" hidden><h2 id="et"></h2><button class="go" id="again">Back to team select</button></div>
 <div id="load" hidden>Loading Pokémon from PokéAPI…</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script>
 const API='https://pokeapi.co/api/v2/',RAW='https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
-const HOME=id=>RAW+'other/home/'+id+'.png',THUMB=id=>RAW+id+'.png';
+const CHAMP='https://raw.githubusercontent.com/KevinToodlepoot/pokemon-champions-sprites/main/sprites/';
+const HOME=id=>RAW+'other/home/'+id+'.png',THUMB=(id,name)=>name?CHAMP+champName(name)+'.png':RAW+id+'.png';
+const champName=name=>name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const GENS=[[1,151],[152,251],[252,386],[387,493],[494,649],[650,721],[722,809],[810,905],[906,1025]];
 const TCOL={normal:'#a8a77a',fire:'#ee8130',water:'#6390f0',electric:'#f7d02c',grass:'#7ac74c',ice:'#96d9d6',fighting:'#c22e28',poison:'#a33ea1',ground:'#e2bf65',flying:'#a98ff3',psychic:'#f95587',bug:'#a6b91a',rock:'#b6a136',ghost:'#735797',dragon:'#6f35fc',dark:'#705746',steel:'#b7b7ce',fairy:'#d685ad'};
 const TC={normal:{rock:.5,ghost:0,steel:.5},fire:{fire:.5,water:.5,grass:2,ice:2,bug:2,rock:.5,dragon:.5,steel:2},water:{fire:2,water:.5,grass:.5,ground:2,rock:2,dragon:.5},electric:{water:2,electric:.5,grass:.5,ground:0,flying:2,dragon:.5},grass:{fire:.5,water:2,grass:.5,poison:.5,ground:2,flying:.5,bug:.5,rock:2,dragon:.5,steel:.5},ice:{fire:.5,water:.5,grass:2,ice:.5,ground:2,flying:2,dragon:2,steel:.5},fighting:{normal:2,ice:2,poison:.5,flying:.5,psychic:.5,bug:.5,rock:2,ghost:0,dark:2,steel:2,fairy:.5},poison:{grass:2,poison:.5,ground:.5,rock:.5,ghost:.5,steel:0,fairy:2},ground:{fire:2,electric:2,grass:.5,poison:2,flying:0,bug:.5,rock:2,steel:2},flying:{electric:.5,grass:2,fighting:2,bug:2,rock:.5,steel:.5},psychic:{fighting:2,poison:2,psychic:.5,dark:0,steel:.5},bug:{fire:.5,grass:2,fighting:.5,poison:.5,flying:.5,psychic:2,ghost:.5,dark:2,steel:.5,fairy:.5},rock:{fire:2,ice:2,fighting:.5,ground:.5,flying:2,bug:2,steel:.5},ghost:{normal:0,psychic:2,ghost:2,dark:.5},dragon:{dragon:2,steel:.5,fairy:0},dark:{fighting:.5,psychic:2,ghost:2,dark:.5,fairy:.5},steel:{fire:.5,water:.5,electric:.5,ice:2,rock:2,steel:.5,fairy:2},fairy:{fire:.5,fighting:2,poison:.5,dragon:2,dark:2,steel:.5}};
@@ -77,28 +81,40 @@ const chips=t=>t.map(x=>`<span class="ch" style="background:${TCOL[x]}">${x}</sp
 
 /* ---------- team select ---------- */
 let all=[],gen=0,team=[];
+const FALLBACK=[
+  ['bulbasaur',1],['ivysaur',2],['venusaur',3],['charmander',4],['charmeleon',5],['charizard',6],
+  ['squirtle',7],['wartortle',8],['blastoise',9],['pikachu',25],['raichu',26],['vulpix',37],
+  ['jigglypuff',39],['meowth',52],['psyduck',54],['growlithe',58],['machop',66],['geodude',74],
+  ['gengar',94],['onix',95],['electrode',101],['chansey',113],['scyther',123],['lapras',131],
+  ['snorlax',143],['mewtwo',150],['mew',151],['typhlosion',157],['lugia',249],['celebi',251],
+  ['gardevoir',282],['sceptile',254],['blaziken',257],['swampert',260],['rayquaza',384],
+  ['lucario',448],['garchomp',445],['greninja',658],['decidueye',724],['corviknight',823]
+];
 GENS.forEach((g,i)=>{const b=document.createElement('button');b.className='tab';b.textContent='Gen '+['I','II','III','IV','V','VI','VII','VIII','IX'][i];b.onclick=()=>{gen=i;$('#q').value='';grid()};$('#tabs').append(b)});
-fetch(API+'pokemon?limit=1025').then(r=>r.json()).then(d=>{all=d.results.map((p,i)=>({id:i+1,name:p.name}));grid()}).catch(()=>{$('#grid').textContent='Could not reach PokéAPI. Check your connection and reload.'});
+fetch(API+'pokemon?limit=1025').then(r=>{if(!r.ok)throw new Error(`PokéAPI returned ${r.status}`);return r.json()}).then(d=>{all=d.results.map((p,i)=>({id:i+1,name:p.name}));grid()}).catch(()=>{all=FALLBACK.map(([name,id])=>({id,name}));grid()});
 $('#q').oninput=grid;
 function grid(){
   [...$('#tabs').children].forEach((b,i)=>b.classList.toggle('on',i===gen&&!$('#q').value));
   const q=$('#q').value.trim().toLowerCase(),[a,b]=GENS[gen];
   const list=q?all.filter(p=>p.name.includes(q)||String(p.id)===q).slice(0,150):all.filter(p=>p.id>=a&&p.id<=b);
   $('#grid').innerHTML='';
-  list.forEach(p=>{const c=document.createElement('button');c.className='cell'+(team.includes(p.id)?' sel':'');c.innerHTML=`<img loading="lazy" src="${THUMB(p.id)}" alt=""><div>#${p.id} ${nice(p.name)}</div>`;c.onclick=()=>{toggle(p.id)};$('#grid').append(c)});
+  list.forEach(p=>{const c=document.createElement('button');c.className='cell'+(team.includes(p.id)?' sel':'');c.innerHTML=`<img loading="lazy" src="${THUMB(p.id,p.name)}" alt="" onerror="this.onerror=null;this.src='${THUMB(p.id)}'"><div>#${p.id} ${nice(p.name)}</div>`;c.onclick=()=>{toggle(p.id)};$('#grid').append(c)});
 }
 function toggle(id){const i=team.indexOf(id);if(i>=0)team.splice(i,1);else if(team.length<3)team.push(id);slots();grid()}
 function slots(){$('#slots').innerHTML='';for(let i=0;i<3;i++){const s=document.createElement('div');s.className='slot'+(team[i]?' f':'');s.innerHTML=team[i]?`<img src="${THUMB(team[i])}" alt="">`:'+';if(team[i])s.onclick=()=>toggle(team[i]);$('#slots').append(s)}$('#go').disabled=!team.length}
 slots();
-$('#rnd').onclick=()=>{team=[];while(team.length<3)team.push(1+Math.floor(Math.random()*1025));slots();grid()};
+$('#rnd').onclick=()=>{team=[];const pool=all.length?all:FALLBACK.map(([,id])=>({id}));while(team.length<3){const p=pool[Math.floor(Math.random()*pool.length)];if(!team.includes(p.id))team.push(p.id)}slots();grid()};
 $('#go').onclick=begin;$('#again').onclick=()=>{$('#end').hidden=true;$('#hud').hidden=true;$('#menu').hidden=false};
 
 /* ---------- data ---------- */
 async function loadMon(id){
-  const p=await (await fetch(API+'pokemon/'+id)).json(),st={};p.stats.forEach(s=>st[s.stat.name]=s.base_stat);
+  const res=await fetch(API+'pokemon/'+id);if(!res.ok)throw new Error(`Pokémon ${id} could not be loaded (${res.status})`);
+  const p=await res.json(),st={};p.stats.forEach(s=>st[s.stat.name]=s.base_stat);
   const L=50,f=b=>Math.floor((2*b+31)*L/100)+5,types=p.types.map(t=>t.type.name);
-  const o=p.sprites.other,img=o.home.front_default||o['official-artwork'].front_default||p.sprites.front_default;
-  const mon={id,name:p.name,types,img,maxhp:Math.floor((2*st.hp+31)*L/100)+L+10,atk:f(st.attack),def:f(st.defense),spa:f(st['special-attack']),spd:f(st['special-defense']),spe:f(st.speed),moves:[]};
+  const o=p.sprites.other||{},art=o['official-artwork']||{},home=o.home||{};
+  const fallback=home.front_default||art.front_default||p.sprites?.front_default||THUMB(id);
+  const champ=THUMB(id,p.name);
+  const mon={id,name:p.name,types,img:champ,fallback,maxhp:Math.floor((2*st.hp+31)*L/100)+L+10,atk:f(st.attack),def:f(st.defense),spa:f(st['special-attack']),spd:f(st['special-defense']),spe:f(st.speed),moves:[]};
   mon.hp=mon.maxhp;
   const urls=p.moves.map(m=>m.move.url).sort(()=>Math.random()-.5).slice(0,22);
   const ms=(await Promise.all(urls.map(u=>fetch(u).then(r=>r.json()).catch(()=>null)))).filter(m=>m&&m.power&&m.damage_class.name!=='status');
@@ -121,6 +137,7 @@ function calc(a,m,d,rnd=true){
 let R,scene,cam,S={p:null,e:null},shake=0,started=false;
 function initScene(){
   if(started)return;started=true;
+  if(typeof THREE==='undefined')throw new Error('The 3D library could not be loaded. Check your connection and reload.');
   R=new THREE.WebGLRenderer({canvas:$('#c'),antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
   scene=new THREE.Scene();scene.background=new THREE.Color(0x070b1a);scene.fog=new THREE.Fog(0x070b1a,22,70);
   cam=new THREE.PerspectiveCamera(48,1,.1,200);
@@ -156,11 +173,15 @@ function loop(t){
     if(!o.busy)o.m.position.y=o.h+Math.sin(s*2.2+o.ph)*.07});
   R.render(scene,cam);
 }
-const texL=new THREE.TextureLoader();texL.setCrossOrigin('anonymous');
-const loadTex=u=>new Promise(r=>texL.load(u,r,undefined,()=>r(null)));
+const texL=typeof THREE!=='undefined'?new THREE.TextureLoader():null;
+if(texL)texL.setCrossOrigin('anonymous');
+const loadTex=u=>new Promise(r=>{if(!texL)return r(null);texL.load(u,r,undefined,()=>r(null))});
 async function spawn(k,mon){
   if(S[k]){scene.remove(S[k].g)}
-  const tex=await loadTex(mon.img),big=k==='p'?1.35:1.05,g=new THREE.Group();
+  let tex=await loadTex(mon.img);
+  if(!tex&&mon.fallback&&mon.fallback!==mon.img)tex=await loadTex(mon.fallback);
+  if(!tex)throw new Error(`No sprite image could be loaded for ${nice(mon.name)}`);
+  const big=k==='p'?1.35:1.05,g=new THREE.Group();
   const mat=new THREE.MeshBasicMaterial({map:tex,transparent:true,alphaTest:.03,depthWrite:false});
   const m=new THREE.Mesh(new THREE.PlaneGeometry(3.4,3.4),mat);m.position.y=1.55;
   const sh=new THREE.Mesh(new THREE.CircleGeometry(1,24),new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.35}));sh.rotation.x=-Math.PI/2;sh.position.y=.04;sh.scale.set(1.1,.6,1);
@@ -208,7 +229,7 @@ function ui(mode){
   P.moves.forEach(m=>{const b=document.createElement('button'),r=calc(P,m,E,false);b.className='mv';b.style.background=TCOL[m.type];b.disabled=mode!=='move';
     b.innerHTML=`${nice(m.name)}<small>${m.type} · ${m.cls} · pow ${m.power} · acc ${m.acc||'—'}</small>`;b.onclick=()=>turn({move:m});mvEl.append(b)});
   G.player.forEach((m,i)=>{const b=document.createElement('button');b.className='sw'+(i===G.pi?' cur':'');b.disabled=m.hp<=0||(i===G.pi)||mode==='none';
-    b.innerHTML=`<img src="${THUMB(m.id)}" alt=""><div>${m.hp>0?Math.round(m.hp/m.maxhp*100)+'%':'fainted'}</div>`;
+    b.innerHTML=`<img src="${THUMB(m.id,m.name)}" alt="" onerror="this.onerror=null;this.src='${THUMB(m.id)}'"><div>${m.hp>0?Math.round(m.hp/m.maxhp*100)+'%':'fainted'}</div>`;
     b.onclick=()=>mode==='force'?G.forceRes(i):turn({sw:i});swEl.append(b)});
   if(mode==='force')[...mvEl.children].forEach(b=>b.disabled=true);
 }
